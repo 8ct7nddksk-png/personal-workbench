@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#7fb69e">
+<title>个人工作台</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest?v=6">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=16">
+<script src="chart.umd.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1 id="topTitle">总览</h1>
+  <div class="date" id="topDate"></div>
+  <button class="icon-btn settings-btn" id="btnSettings" title="备份与同步">⚙</button>
+</header>
+
+<main>
+  <section class="page" id="page-overview"></section>
+  <section class="page" id="page-todo"></section>
+  <section class="page" id="page-finance"></section>
+  <section class="page" id="page-health"></section>
+  <section class="page" id="page-habit"></section>
+</main>
+
+<nav class="bottom">
+  <button data-page="overview" class="on"><span class="ico">🐣</span>总览</button>
+  <button data-page="todo"><span class="ico">☑</span>待办任务</button>
+  <button data-page="finance"><span class="ico">¥</span>财务记录</button>
+  <button data-page="health"><span class="ico">♥</span>健康管理</button>
+  <button data-page="habit"><span class="ico">✦</span>习惯打卡</button>
+</nav>
+
+<div id="modalMask"><div id="modalBox"></div></div>
+<div id="toast"></div>
+<input type="file" id="importFile" accept=".json,application/json" style="display:none">
+
+<script src="core.js?v=16"></script>
+<script src="todo.js?v=16"></script>
+<script src="finance.js?v=16"></script>
+<script src="health.js?v=16"></script>
+<script src="habit.js?v=16"></script>
+<script src="overview.js?v=16"></script>
+<script src="sync.js?v=16"></script>
+</body>
+</html>
