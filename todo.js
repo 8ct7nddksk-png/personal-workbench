@@ -119,12 +119,15 @@ function renderTodo() {
   const doneCount = todays.filter(t => t.finished || dayDone(t, cur)).length;
   const byHour = {};
   todays.forEach(t => { const h = parseInt(t.time.slice(0, 2), 10); (byHour[h] = byHour[h] || []).push(t); });
+  /* --- 艾宾浩斯复习任务汇入时间轴 --- */
+  const memInsts = (typeof memInstancesFor === "function") ? memInstancesFor(cur, isToday) : [];
+  memInsts.forEach(inst => { const h = parseInt((inst.m.time || "20:00").slice(0, 2), 10); (byHour[h] = byHour[h] || []).push({ __mem: inst }); });
   let tl = "";
   for (let h = 0; h < 24; h++) {
     const list = byHour[h] || [];
     tl += '<div class="tl-item ' + (list.length ? "has-task" : "") + '">' +
       '<div class="tl-time">' + pad(h) + ':00</div><div class="tl-dot"></div>';
-    list.forEach(t => { tl += timelineTaskHTML(t, cur); });
+    list.forEach(item => { tl += item.__mem ? memTimelineHTML(item.__mem, cur) : timelineTaskHTML(item, cur); });
     tl += '<button class="tlink" style="font-size:.72rem;padding:2px 0 6px 2px" onclick="editTask(null,' + h + ')">＋ 新增</button>';
     tl += "</div>";
   }
@@ -209,14 +212,16 @@ function renderTodo() {
 
   page.innerHTML =
     secCard("todo-tl", (isToday ? "今日时间轴" : "时间轴"), dateNav,
-      '<div class="muted small" style="margin:-4px 0 8px">' + doneCount + " 项已完成 · " + todays.length + " 项进行中" + (isToday ? "" : " · 查看历史日期，新增任务将记入当天") + "</div>" +
+      '<div class="muted small" style="margin:-4px 0 8px">' + doneCount + " 项已完成 · " + todays.length + " 项进行中" + (memInsts.length ? " · " + memInsts.length + " 条待复习" : "") + (isToday ? "" : " · 查看历史日期，新增任务将记入当天") + "</div>" +
       '<div class="timeline">' + tl + "</div>") +
+    secCard("todo-mem", "艾宾浩斯复习表", '<button class="tlink" onclick="memSettings()">间隔设置</button><button class="tlink" onclick="editMemory()" style="margin-left:8px">＋ 记忆任务</button>', '<div id="memList"></div>') +
     secCard("todo-mt", "主任务与子任务", '<button class="tlink" onclick="editMainTask()">＋ 主任务</button>', mtHTML) +
     secCard("todo-cd", "未来倒计时", '<button class="tlink" onclick="editCountdown()">＋ 添加</button>', cdHTML) +
     secCard("todo-rw", "奖励清单", '<button class="tlink" onclick="editReward()">＋ 规则</button>', rwHTML) +
     secCard("todo-focus", "专注时长统计 · 当日", (focusTotal > 0 ? '<span class="more" style="margin-right:4px">今日 ' + fmtHM(focusTotal) + "</span>" : ""), statsHTML) +
     secCard("todo-yl", "年度清单", "", ylHTML);
 
+  if (typeof renderMemoryList === "function") renderMemoryList();
   if (focusTotal > 0) {
     drawChart("todoPie", donut(fmtHM(focusTotal) + "\n今日专注", focusEntries.map(e => e.label), focusEntries.map(e => e.v)));
   }
