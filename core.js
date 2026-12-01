@@ -28,6 +28,8 @@ function defaultDB() {
     },
     habits: [],   // {id, name, icon, checks:{date:true}}
     sops: [],     // 个人SOP {id, name, steps:[{id, title, done:{date:true}}]}
+    memory: [],   // 艾宾浩斯记忆任务 {id, title, date, time, rounds:[{n,off,date,done}], finished}
+    memCfg: { intervals: [1, 2, 4, 7, 15] }, // 复习节点间隔（记忆后天数）
     farm: null,   // 小鸡农场状态（首次进入初始化）
     ui: { collapsed: {} } // 折叠板块状态
   };
@@ -52,6 +54,8 @@ function migrateCore() {
   DB.ylist.read = DB.ylist.read || [];
   DB.ylist.wish = DB.ylist.wish || [];
   DB.sops = DB.sops || [];
+  DB.memory = DB.memory || [];
+  DB.memCfg = DB.memCfg || { intervals: [1, 2, 4, 7, 15] };
   DB.ui = DB.ui || { collapsed: {} };
   DB.ui.collapsed = DB.ui.collapsed || {};
   save();
