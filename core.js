@@ -38,7 +38,7 @@ function defaultDB() {
 let DB;
 try { DB = JSON.parse(localStorage.getItem(DB_KEY)) || defaultDB(); }
 catch (e) { DB = defaultDB(); }
-function save() { localStorage.setItem(DB_KEY, JSON.stringify(DB)); if (typeof window.autoPushSync === "function") window.autoPushSync(); }
+function save() { localStorage.setItem(DB_KEY, JSON.stringify(DB)); }
 
 /* ---------- 数据迁移 ---------- */
 function migrateCore() {
