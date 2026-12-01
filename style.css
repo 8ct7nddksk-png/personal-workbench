@@ -331,3 +331,15 @@ header.top .settings-btn { align-self: center; font-size: 1.15rem; }
 .sync-row .btn { flex: 1; min-width: 110px; }
 .sync-input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d8e2dd; border-radius: 10px; font-size: .85rem; margin-bottom: 8px; font-family: inherit; }
 .sync-note { font-size: .75rem; color: var(--ink-3); line-height: 1.6; margin-top: 8px; }
+
+/* ===== 艾宾浩斯复习表 ===== */
+.mem-rounds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.mem-round { display: inline-flex; flex-direction: column; align-items: center; padding: 5px 8px 4px; border-radius: 10px; background: #f0f3f1; font-size: .72rem; color: var(--ink-3); min-width: 46px; position: relative; }
+.mem-round b { font-size: .74rem; color: var(--ink-2); font-weight: 600; }
+.mem-round i { font-style: normal; font-size: .66rem; margin-top: 1px; }
+.mem-round.due { background: #fdeee3; color: #c26a1b; cursor: pointer; }
+.mem-round.due b, .mem-round.due i { color: #c26a1b; }
+.mem-round.done { background: #e5f3ec; color: #3d9970; }
+.mem-round.done b, .mem-round.done i { color: #3d9970; }
+.mem-round em { position: absolute; top: -5px; right: -5px; font-style: normal; font-size: .62rem; background: #3d9970; color: #fff; width: 14px; height: 14px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.mem-tl { border-left: 3px solid #b9a8dd; }
