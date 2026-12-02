@@ -22,9 +22,9 @@ function defaultDB() {
       period: { start: null, end: null, cycle: 28 },
       poop: {},       // date -> [ {shape,color,amount,time,dur,feel,score} ]
       water: {},      // date -> [ml,...]
-      exercise: {},   // date -> {min, kcal, moves:[]}
+      exercise: {},   // date -> [{min, kcal, moves:[], time}]（旧单条对象自动兼容）
       movePlan: {},   // dow 0-6 -> "动作1,动作2"
-      diet: {}        // date -> {breakfast, lunch, dinner, snack}
+      diet: {}        // date -> {breakfast, breakfast_k, lunch, lunch_k, ...}
     },
     habits: [],   // {id, name, icon, checks:{date:true}}
     sops: [],     // 个人SOP {id, name, steps:[{id, title, done:{date:true}}]}
