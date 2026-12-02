@@ -56,6 +56,7 @@ function mountFarm() {
     el.textContent = "🌽";
     el.style.left = g.x + "%";
     el.style.top = g.y + "%";
+    el.onclick = () => feedGrit(g); // 点击喂食
     area.appendChild(el);
     g.el = el;
   });
@@ -82,18 +83,28 @@ function farmTick() {
   if (farmPecking) return;
   farmGrits = farmGrits.filter(g => !g.el || g.el.isConnected); // 只清理已被移除的，保留待挂载的
   if (farmGrits.length) {
+    const prios = farmGrits.filter(g => g.prio); // 被点名的优先
+    const pool = prios.length ? prios : farmGrits;
     let best = null, bd = 1e9;
-    farmGrits.forEach(g => {
+    pool.forEach(g => {
       const d = (g.x - farmPos.x) * (g.x - farmPos.x) + (g.y - farmPos.y) * (g.y - farmPos.y);
       if (d < bd) { bd = d; best = g; }
     });
+    const step = prios.length ? 8 : 5; // 点名喂食时小跑过去
     if (Math.sqrt(bd) < 6) { farmPeck(best); return; }
-    moveToward(best.x, best.y, 5);
+    moveToward(best.x, best.y, step);
     chick.classList.toggle("flip", best.x < farmPos.x - 1);
   } else if (Math.random() < 0.22) {
     moveToward(10 + Math.random() * 80, 40 + Math.random() * 46, 5);
     chick.classList.remove("flip");
   }
+}
+
+/* 点击玉米碴 → 小鸡优先跑去吃掉它 */
+function feedGrit(g) {
+  if (!g || (g.el && !g.el.isConnected)) return;
+  g.prio = true;
+  if (g.el) g.el.classList.add("picked");
 }
 
 function moveToward(x, y, step) {
