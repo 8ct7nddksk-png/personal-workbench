@@ -61,6 +61,79 @@ function segCtrl() {
     ["week", "month", "year"].map(s => '<button class="' + (healthSeg === s ? "on" : "") + '" onclick="healthSeg=\'' + s + '\';renderHealth()">' + ({ week: "周", month: "月", year: "年" })[s] + "</button>").join("") + "</div>";
 }
 
+/* ---------- 图表/热力 视图切换 + 热力日历 ---------- */
+let dietView = "chart";   // 饮食汇总：chart | heat
+let sportView = "chart";  // 运动汇总：chart | heat
+let sportHeat = "min";    // 运动热力指标：min | kcal
+function setDietView(v) { dietView = v; renderHealth(); }
+function setSportView(v) { sportView = v; renderHealth(); }
+function setSportHeat(m) { sportHeat = m; renderHealth(); }
+function viewTabs(cur, setFn) {
+  return '<div class="seg" style="margin-bottom:10px">' + [["chart", "柱状图"], ["heat", "热力日历"]].map(v =>
+    '<button class="' + (cur === v[0] ? "on" : "") + '" onclick="' + setFn + '(\'' + v[0] + '\')">' + v[1] + "</button>").join("") + "</div>";
+}
+/* 颜色混合：f 为基础色占比（越小越浅） */
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const m = c => Math.round(c * f + 255 * (1 - f));
+  return "rgb(" + m(r) + "," + m(g) + "," + m(b) + ")";
+}
+const HEAT_LEVELS = [.32, .52, .72, .92];
+function heatMax(dates, get) {
+  const vals = dates.map(d => get(d)).filter(v => v > 0);
+  return Math.max.apply(null, vals.concat([1]));
+}
+/* opts: {get(d)->num, base, unit, onClick, dateFmt} */
+function heatCells(dates, max, opts) {
+  const t = todayStr();
+  return dates.map(d => {
+    const v = opts.get(d);
+    const lvl = v > 0 ? (v >= max * .75 ? 4 : v >= max * .5 ? 3 : v >= max * .25 ? 2 : 1) : 0;
+    const bg = lvl ? ' style="background:' + shade(opts.base, HEAT_LEVELS[lvl - 1]) + ";color:" + (lvl >= 3 ? "#fff" : "") + '"' : "";
+    return '<button class="hc' + (lvl ? "" : " empty") + (d > t ? " future" : "") + '"' + bg +
+      ' onclick="' + opts.onClick + "('" + d + "')\"><span class=\"hv\">" + (v > 0 ? v + (opts.unit || "") : "—") +
+      '</span><span class="hd">' + (opts.dateFmt ? opts.dateFmt(d) : d.slice(5)) + "</span></button>";
+  }).join("");
+}
+function heatLegend(base) {
+  return '<div class="heat-legend"><span>少</span>' +
+    HEAT_LEVELS.map(f => '<i style="background:' + shade(base, f) + '"></i>').join("") + "<span>多</span></div>";
+}
+function monthDates(ym) {
+  const dim = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+  const out = [];
+  for (let d = 1; d <= dim; d++) out.push(ym + "-" + pad(d));
+  return out;
+}
+function heatMonthBlock(ym, max, opts, showDow) {
+  const m = +ym.slice(5, 7);
+  const startDow = (new Date(+ym.slice(0, 4), m - 1, 1).getDay() + 6) % 7; // 周一=0
+  const dow = showDow ? ["一", "二", "三", "四", "五", "六", "日"].map(d => '<div class="heat-dow">' + d + "</div>").join("") : "";
+  const blanks = '<span></span>'.repeat(startDow);
+  return '<div class="heat-month"><div class="hm-title">' + m + ' 月</div><div class="heat">' + dow + blanks +
+    heatCells(monthDates(ym), max, opts) + "</div></div>";
+}
+/* 周：一排 7 格；月：当月月历；年：12 个月历块（全年统一色阶） */
+function heatHTML(seg, opts) {
+  if (seg === "week") {
+    const dates = [];
+    for (let i = 6; i >= 0; i--) dates.push(todayStr(-i));
+    return '<div class="heat">' + heatCells(dates, heatMax(dates, opts.get), opts) + "</div>" + heatLegend(opts.base);
+  }
+  if (seg === "month") {
+    const ym = todayStr().slice(0, 7);
+    const dates = monthDates(ym);
+    return heatMonthBlock(ym, heatMax(dates, opts.get), opts, true) + heatLegend(opts.base);
+  }
+  const y = todayStr().slice(0, 4);
+  let all = [];
+  for (let mo = 1; mo <= 12; mo++) all = all.concat(monthDates(y + "-" + pad(mo)));
+  const max = heatMax(all, opts.get);
+  let out = "";
+  for (let mo = 1; mo <= 12; mo++) out += heatMonthBlock(y + "-" + pad(mo), max, opts, false);
+  return out + heatLegend(opts.base);
+}
+
 /* ---------- 主渲染 ---------- */
 function renderHealth() {
   const page = $("page-health");
@@ -321,9 +394,34 @@ function addWaterCustom() {
 
 /* ===== 6. 运动 ===== */
 const DOW_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
+/* 当日运动记录列表（兼容旧版单条对象格式） */
+function exList(d) {
+  const v = DB.health.exercise[d];
+  if (!v) return [];
+  return Array.isArray(v) ? v : [v];
+}
+function exAgg(d) {
+  const l = exList(d);
+  return { min: l.reduce((a, x) => a + (x.min || 0), 0), kcal: l.reduce((a, x) => a + (x.kcal || 0), 0) };
+}
+/* 按日期(YYYY-MM-DD)或月份(YYYY-MM)聚合 */
+function exAggRange(key) {
+  let min = 0, kcal = 0;
+  Object.keys(DB.health.exercise).forEach(k => {
+    if (k.slice(0, key.length) === key) { const a = exAgg(k); min += a.min; kcal += a.kcal; }
+  });
+  return { min, kcal };
+}
+function exRecRow(x, d, i) {
+  return '<div class="rec-row"><div class="rec-ico" style="background:var(--rose-soft)">🏃</div>' +
+    '<div style="flex:1"><b style="font-size:.86rem">' + (x.moves && x.moves.length ? esc(x.moves.join("、")) : "运动") + '</b>' +
+    '<div class="muted small">' + (x.time ? x.time + " · " : "") + (x.min || 0) + ' 分钟 · ' + (x.kcal || 0) + ' 千卡</div></div>' +
+    '<button class="icon-btn" onclick="delExDay(\'' + d + '\',' + i + ')">✕</button></div>';
+}
 function renderSport(body) {
   const d = hDateOf("sport");
-  const cur = DB.health.exercise[d] || {};
+  const list = exList(d);
+  const agg = exAgg(d);
   const r = segRange(healthSeg);
   const todayDow = (new Date().getDay() + 6) % 7;
   let plan = '<div class="week-plan">';
@@ -336,22 +434,60 @@ function renderSport(body) {
   body.innerHTML =
     '<div class="card"><h3>运动记录' + (d !== todayStr() ? '<span class="more" style="margin-right:4px">补录 ' + d + "</span>" : "") + "</h3>" +
       '<div class="grid2">' + hDateFld("sport") +
-        '<div><label class="fld">运动时长（分钟）</label><input id="exMin" type="number" min="0" value="' + (cur.min || "") + '"></div>' +
+        '<div><label class="fld">开始时间</label><input id="exTime" type="time" value="' + nowHM() + '"></div>' +
       "</div>" +
       '<div class="grid2">' +
-        '<div><label class="fld">消耗热量（千卡）</label><input id="exKcal" type="number" min="0" value="' + (cur.kcal || "") + '"></div>' +
-        '<div><label class="fld">练习动作清单（逗号分隔）</label><input id="exMoves" value="' + esc((cur.moves || []).join(",")) + '" placeholder="如 深蹲,俯卧撑,慢跑"></div>' +
+        '<div><label class="fld">运动时长（分钟）</label><input id="exMin" type="number" min="0" inputmode="numeric" placeholder="如 45"></div>' +
+        '<div><label class="fld">消耗热量（千卡）</label><input id="exKcal" type="number" min="0" inputmode="numeric" placeholder="如 320"></div>' +
       "</div>" +
-      '<button class="btn solid block" style="margin-top:10px" onclick="saveSport()">保存</button></div>' +
+      '<label class="fld">练习动作清单（逗号分隔）</label><input id="exMoves" placeholder="如 深蹲,俯卧撑,慢跑">' +
+      '<button class="btn solid block" style="margin-top:10px" onclick="saveSport()">添加记录</button>' +
+      (list.length ?
+        '<label class="fld">' + d + ' 已记 ' + list.length + ' 条 · 共 ' + agg.min + ' 分钟 / ' + agg.kcal + ' 千卡</label>' +
+        list.map((x, i) => exRecRow(x, d, i)).join("") : "") +
+    "</div>" +
     '<div class="card"><h3>本周练习计划<span class="more">点击某日设置动作</span></h3>' + plan + "</div>" +
-    '<div class="card"><h3>运动汇总</h3>' + segCtrl() + '<div class="chart-wrap"><canvas id="hChart" height="190"></canvas></div></div>';
-  segBar("hChart", r.labels, r.keys.map(k => (DB.health.exercise[k] || {}).min || 0), { color: "#f0b8c9", fmt: v => v + "min" });
+    '<div class="card"><h3>运动汇总</h3>' + segCtrl() + viewTabs(sportView, "setSportView") + '<div id="sportSum"></div></div>';
+  const sum = $("sportSum");
+  if (sportView === "chart") {
+    sum.innerHTML = '<div class="chart-wrap"><canvas id="hChart" height="190"></canvas></div>';
+    segBar("hChart", r.labels, r.keys.map(k => exAggRange(k).min), { color: "#f0b8c9", fmt: v => v + "min" });
+  } else {
+    sum.innerHTML =
+      '<div class="seg" style="margin-bottom:10px">' + [["min", "时长热力"], ["kcal", "热量热力"]].map(m =>
+        '<button class="' + (sportHeat === m[0] ? "on" : "") + '" onclick="setSportHeat(\'' + m[0] + '\')">' + m[1] + "</button>").join("") + "</div>" +
+      heatHTML(healthSeg, {
+        get: k => exAggRange(k)[sportHeat],
+        base: sportHeat === "min" ? "#e0709a" : "#e8974c",
+        unit: sportHeat === "min" ? "分" : "卡",
+        onClick: "openSportDay",
+        dateFmt: healthSeg === "year" ? (d => +d.slice(8)) : undefined
+      });
+  }
 }
 function saveSport() {
   const min = parseInt($("exMin").value, 10) || 0, kcal = parseInt($("exKcal").value, 10) || 0;
-  if (!min && !kcal) { toast("请填写运动数据"); return; }
-  DB.health.exercise[hDateOf("sport")] = { min, kcal, moves: $("exMoves").value.split(/[,，]/).map(s => s.trim()).filter(Boolean) };
-  save(); renderHealth(); toast("运动已记录");
+  if (!min && !kcal) { toast("请填写运动时长或消耗热量"); return; }
+  const d = hDateOf("sport");
+  const arr = exList(d);
+  arr.push({ min, kcal, moves: $("exMoves").value.split(/[,，]/).map(s => s.trim()).filter(Boolean), time: $("exTime").value });
+  DB.health.exercise[d] = arr;
+  save(); renderHealth(); toast("已添加运动记录");
+}
+function delEx(d, i) {
+  const arr = exList(d);
+  arr.splice(i, 1);
+  if (arr.length) DB.health.exercise[d] = arr; else delete DB.health.exercise[d];
+  save(); renderHealth(); toast("已删除");
+}
+function delExDay(d, i) { delEx(d, i); closeModal(); }
+function openSportDay(d) {
+  const l = exList(d), tot = exAgg(d);
+  openModal(d + " 运动明细",
+    l.length ?
+      l.map((x, i) => exRecRow(x, d, i)).join("") +
+      '<div class="kv" style="border-top:1px solid var(--line);margin-top:4px;padding-top:8px"><span>合计</span><b>' + tot.min + " 分钟 · " + tot.kcal + " 千卡</b></div>"
+      : '<div class="empty-tip">当日无运动记录</div>');
 }
 function editMovePlan(dow) {
   openModal("周" + DOW_NAMES[dow] + " · 练习动作",
@@ -365,27 +501,68 @@ function editMovePlan(dow) {
 }
 
 /* ===== 7. 饮食 ===== */
+const DIET_MEALS = [["breakfast", "早餐"], ["lunch", "午餐"], ["dinner", "晚餐"], ["snack", "加餐"]];
+function dietDay(d) { return DB.health.diet[d] || {}; }
+/* 当日总摄入热量（千卡）：breakfast_k / lunch_k / dinner_k / snack_k 之和 */
+function dietTotal(d) {
+  const c = dietDay(d);
+  return DIET_MEALS.reduce((a, m) => a + (parseInt(c[m[0] + "_k"], 10) || 0), 0);
+}
+function dietMonthTotal(ym) {
+  let t = 0;
+  Object.keys(DB.health.diet).forEach(k => { if (k.slice(0, 7) === ym) t += dietTotal(k); });
+  return t;
+}
 function renderDiet(body) {
-  const d = hDateOf("diet");
-  const cur = DB.health.diet[d] || {};
-  const meals = [["breakfast", "早餐"], ["lunch", "午餐"], ["dinner", "晚餐"], ["snack", "加餐"]];
+  const d = hDateOf("diet"), cur = dietDay(d);
+  const total = dietTotal(d);
+  const r = segRange(healthSeg);
   body.innerHTML =
     '<div class="card"><h3>饮食记录' + (d !== todayStr() ? '<span class="more" style="margin-right:4px">补录 ' + d + "</span>" : "") + "</h3>" +
       '<div class="row">' + hDateFld("diet") + "</div>" +
       '<div class="grid2" style="margin-top:10px">' +
-        meals.map(m =>
+        DIET_MEALS.map(m =>
           '<div><label class="fld">' + m[1] + '</label>' +
-          '<input class="diet-in" data-k="' + m[0] + '" value="' + esc(cur[m[0]] || "") + '" placeholder="吃了什么…"></div>').join("") +
+          '<input class="diet-in" data-k="' + m[0] + '" value="' + esc(cur[m[0]] || "") + '" placeholder="吃了什么…">' +
+          '<input class="diet-k" data-k="' + m[0] + '" type="number" min="0" inputmode="numeric" placeholder="热量（千卡）" style="margin-top:6px" value="' + (cur[m[0] + "_k"] || "") + '"></div>').join("") +
       "</div>" +
-      '<button class="btn solid block" style="margin-top:12px" onclick="saveDiet()">保存</button></div>' +
-    '<div class="card"><h3>' + d + " 记录</h3>" +
-      meals.map(m => '<div class="kv"><span>' + m[1] + '</span><b>' + (esc(cur[m[0]]) || "—") + "</b></div>").join("") + "</div>";
+      '<div class="kv" style="margin-top:12px"><span>当日总摄入</span><b id="dietTotal">' + (total ? total + " 千卡" : "--") + "</b></div>" +
+      '<button class="btn solid block" style="margin-top:8px" onclick="saveDiet()">保存</button></div>' +
+    '<div class="card"><h3>' + d + ' 记录</h3>' +
+      DIET_MEALS.map(m => {
+        const k = parseInt(cur[m[0] + "_k"], 10) || 0;
+        return '<div class="kv"><span>' + m[1] + '</span><b>' + (esc(cur[m[0]]) || "—") + (k ? " · " + k + " 千卡" : "") + "</b></div>";
+      }).join("") +
+      '<div class="kv" style="border-top:1px solid var(--line);margin-top:4px;padding-top:7px"><span>总摄入</span><b>' + (total ? total + " 千卡" : "--") + "</b></div></div>" +
+    '<div class="card"><h3>热量汇总</h3>' + segCtrl() + viewTabs(dietView, "setDietView") + '<div id="dietSum"></div></div>';
+  document.querySelectorAll(".diet-k").forEach(i => i.addEventListener("input", () => {
+    let t = 0;
+    document.querySelectorAll(".diet-k").forEach(x => { t += parseInt(x.value, 10) || 0; });
+    $("dietTotal").textContent = t ? t + " 千卡" : "--";
+  }));
+  const sum = $("dietSum");
+  if (dietView === "chart") {
+    sum.innerHTML = '<div class="chart-wrap"><canvas id="hChart" height="190"></canvas></div>';
+    segBar("hChart", r.labels, r.keys.map(k => healthSeg === "year" ? dietMonthTotal(k) : dietTotal(k)), { color: "#7fb69e", fmt: v => v + "kcal" });
+  } else {
+    sum.innerHTML = heatHTML(healthSeg, { get: dietTotal, base: "#5ea884", unit: "", onClick: "openDietDay", dateFmt: healthSeg === "year" ? (d => +d.slice(8)) : undefined });
+  }
 }
 function saveDiet() {
   const d = hDateOf("diet");
-  DB.health.diet[d] = DB.health.diet[d] || {};
-  document.querySelectorAll(".diet-in").forEach(i => { DB.health.diet[d][i.dataset.k] = i.value.trim(); });
+  const day = DB.health.diet[d] = DB.health.diet[d] || {};
+  document.querySelectorAll(".diet-in").forEach(i => { day[i.dataset.k] = i.value.trim(); });
+  document.querySelectorAll(".diet-k").forEach(i => { day[i.dataset.k + "_k"] = parseInt(i.value, 10) || 0; });
   save(); renderHealth(); toast("饮食已记录");
+}
+function openDietDay(d) {
+  const cur = dietDay(d), total = dietTotal(d);
+  openModal(d + " 饮食明细",
+    DIET_MEALS.map(m => {
+      const k = parseInt(cur[m[0] + "_k"], 10) || 0;
+      return '<div class="kv"><span>' + m[1] + '</span><b>' + (esc(cur[m[0]]) || "—") + (k ? " · " + k + " 千卡" : "") + "</b></div>";
+    }).join("") +
+    '<div class="kv" style="border-top:1px solid var(--line);margin-top:4px;padding-top:8px"><span>总摄入</span><b>' + (total ? total + " 千卡" : "--") + "</b></div>");
 }
 
 renderers.health = renderHealth;
