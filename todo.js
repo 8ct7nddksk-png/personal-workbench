@@ -389,8 +389,6 @@ function toggleTask(id, d) {
     t.finished = false; // 取消某天完成 → 任务重新激活
   }
   if (justDone) {
-    farmFeed();
-    if (d === todayStr() && typeof farmEarn === "function") farmEarn(); // 今日任务完成 → 发玉米碴
     DB.rewards.forEach(r => { if (r.auto === "task" && !r.redeemed && r.count < r.target) r.count++; });
   }
   save(); renderTodo();
@@ -584,9 +582,7 @@ function subStep(id, delta) {
   const m = parentOf(id); if (!m) return;
   const s = m.sub.find(x => x.id === id); if (!s) return;
   s.cnt = Math.max(0, Math.min(s.need || 1, (s.cnt || 0) + delta));
-  const wasDone = !!s.done;
   s.done = subProgress(s) >= 100;
-  if (!wasDone && s.done && typeof farmEarn === "function") farmEarn(); // 子任务完成 → 发玉米碴
   save(); renderTodo();
 }
 function deleteSubTask(id) {
