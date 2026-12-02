@@ -31,18 +31,25 @@ function farmEarn(n) {
   }
 }
 
-/* ---------- 挂载农场（每次 renderTodo 后调用） ---------- */
+/* 全身形象（避免只显示头部） */
+const FARM_FULLBODY = { chick: "🐥", duck: "🦆", rabbit: "🐰", cat: "🐈", dog: "🐕", fox: "🦊", owl: "🦉", panda: "🐼", deer: "🦌", squirrel: "🐿️", frog: "🐸", penguin: "🐧" };
+function farmFace() {
+  const key = (DB.farm && DB.farm.current) ? DB.farm.current.sp : "chick";
+  const sp = (typeof FARM_SPECIES !== "undefined") ? FARM_SPECIES[key] : null;
+  if (!sp) return "🐥";
+  return FARM_FULLBODY[key] || sp.adult || sp.emoji;
+}
+
+/* ---------- 挂载农场（每次渲染总览后调用） ---------- */
 function mountFarm() {
   const area = $("farmArea");
   if (!area) return;
   const df = dayFarm();
-  const sp = (typeof FARM_SPECIES !== "undefined" && DB.farm && DB.farm.current) ? FARM_SPECIES[DB.farm.current.sp] : null;
-  const face = (DB.farm && DB.farm.alive === false) ? "🐔" : (sp ? sp.emoji : "🐤");
   area.innerHTML =
     '<div class="farm-stat">🌽 今日 +' + (df.earned || 0) +
     '<span>完成一项任务 +' + CORN_PER_TASK + ' 颗 · 每日清零</span></div>' +
     '<div class="farm-ground"></div>' +
-    '<div class="farm-chick" id="farmChick">' + face + "</div>";
+    '<div class="farm-chick' + (DB.farm && DB.farm.alive === false ? " asleep" : "") + '" id="farmChick">' + farmFace() + "</div>";
   farmGrits.forEach(g => {
     const el = document.createElement("div");
     el.className = "farm-grit";
@@ -73,7 +80,7 @@ function farmTick() {
   const chick = $("farmChick");
   if (!$("farmArea") || !chick) { clearInterval(farmTimer); farmTimer = null; return; }
   if (farmPecking) return;
-  farmGrits = farmGrits.filter(g => g.el && g.el.isConnected);
+  farmGrits = farmGrits.filter(g => !g.el || g.el.isConnected); // 只清理已被移除的，保留待挂载的
   if (farmGrits.length) {
     let best = null, bd = 1e9;
     farmGrits.forEach(g => {
