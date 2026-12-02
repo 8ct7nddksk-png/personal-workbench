@@ -211,7 +211,6 @@ function renderTodo() {
   const ylHTML = ylBlock("read", "📖 读书清单") + ylBlock("wish", "🌟 愿望清单");
 
   page.innerHTML =
-    secCard("todo-farm", "小鸡农场", "", '<div class="farm-area" id="farmArea"></div>') +
     secCard("todo-tl", (isToday ? "今日时间轴" : "时间轴"), dateNav,
       '<div class="muted small" style="margin:-4px 0 8px">' + doneCount + " 项已完成 · " + todays.length + " 项进行中" + (memInsts.length ? " · " + memInsts.length + " 条待复习" : "") + (isToday ? "" : " · 查看历史日期，新增任务将记入当天") + "</div>" +
       '<div class="timeline">' + tl + "</div>") +
@@ -223,7 +222,6 @@ function renderTodo() {
     secCard("todo-yl", "年度清单", "", ylHTML);
 
   if (typeof renderMemoryList === "function") renderMemoryList();
-  if (typeof mountFarm === "function") mountFarm();
   if (focusTotal > 0) {
     drawChart("todoPie", donut(fmtHM(focusTotal) + "\n今日专注", focusEntries.map(e => e.label), focusEntries.map(e => e.v)));
   }
