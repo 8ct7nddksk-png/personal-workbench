@@ -195,13 +195,13 @@ function renderOverview() {
     /* 农场场景 */
     '<div class="farm-scene"><span class="farm-sun">☀️</span>' +
       '<div class="farm-name">🌽 小鸡农场</div>' +
+      '<div class="farm-area" id="farmArea"></div>' +
       (F.pendingBox
         ? '<div class="box-card"><div class="box-emoji">🎁</div>' +
           '<div style="font-weight:700;margin:6px 0">盲盒已解锁！</div>' +
           '<div class="muted small" style="margin-bottom:10px">连续两周全部任务完成，来看看新伙伴</div>' +
           '<button class="btn solid" onclick="openBox()">拆开盲盒</button></div>'
-        : '<div class="farm-animal st' + F.current.stage + (F.alive ? "" : " dead") + '">' + animalEmoji + "</div>" +
-          '<div class="farm-name">' + esc(sp.name) + (F.alive ? "" : "（离开了…）") + "</div>" +
+        : '<div class="farm-name">' + esc(sp.name) + (F.alive ? "" : "（离开了…）") + "</div>" +
           '<div class="farm-status">' + stageName + (F.alive ? "" : " · 补完昨天的任务 + 完成今天全部任务可复活") + "</div>") +
       '<div class="farm-meta">' +
         '<span class="fm">🌽 玉米碴 × ' + (F.corn || 0) + "</span>" +
@@ -238,6 +238,8 @@ function renderOverview() {
     secCard("ov-habit", DB.habits.length + " 个习惯进行中",
       '<button class="tlink" onclick="showPage(\'habit\')">进入 ›</button>',
       DB.habits.length ? '<ul class="list-plain">' + habitLines + "</ul>" : '<div class="empty-tip" style="padding:12px 0">还没有习惯，去创建第一个吧</div>');
+
+  if (typeof mountFarm === "function") mountFarm();
 }
 
 renderers.overview = renderOverview;
