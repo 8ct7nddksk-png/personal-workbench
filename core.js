@@ -193,7 +193,7 @@ function hBar(canvasId, labels, values, color, fmtVal) {
 }
 
 /* ---------- 导航 ---------- */
-const PAGE_TITLES = { overview: "小鸡农场", todo: "待办任务", finance: "财务记录", health: "健康管理", habit: "习惯打卡" };
+const PAGE_TITLES = { overview: "总览", todo: "待办任务", finance: "财务记录", health: "健康管理", habit: "习惯打卡" };
 let curPage = "overview";
 const renderers = {};
 function showPage(name) {
