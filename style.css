@@ -388,3 +388,19 @@ header.top .settings-btn { align-self: center; font-size: 1.15rem; }
   0%, 100% { transform: translate(-50%, -50%) scale(1); }
   50% { transform: translate(-50%, -56%) scale(1.12); }
 }
+
+/* ===== 热力日历 ===== */
+.heat-month { margin-bottom: 12px; }
+.heat-month .hm-title { font-size: .78rem; font-weight: 600; color: var(--ink-2); margin: 0 0 5px 2px; }
+.heat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.heat-dow { text-align: center; font-size: .62rem; color: var(--ink-3); padding: 2px 0; }
+.heat .hc {
+  border-radius: 12px; min-height: 52px; padding: 6px 1px 5px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+}
+.heat .hc .hv { font-size: .74rem; font-weight: 700; line-height: 1.15; }
+.heat .hc .hd { font-size: .58rem; opacity: .78; }
+.heat .hc.empty { background: #eef2f0; color: var(--ink-3); }
+.heat .hc.future { opacity: .4; }
+.heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: .66rem; color: var(--ink-3); margin-top: 8px; }
+.heat-legend i { width: 12px; height: 12px; border-radius: 4px; }
