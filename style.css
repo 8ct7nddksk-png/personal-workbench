@@ -379,3 +379,12 @@ header.top .settings-btn { align-self: center; font-size: 1.15rem; }
 /* 全身小动物 + 睡着状态 */
 .farm-chick { font-size: 34px; }
 .farm-chick.asleep { filter: grayscale(.6) opacity(.75); }
+
+/* 可点击喂食的玉米碴 */
+.farm-grit { pointer-events: auto; cursor: pointer; transition: transform .15s ease; }
+.farm-grit:active { transform: translate(-50%, -50%) scale(.82); }
+.farm-grit.picked { animation: grit-bounce .5s ease infinite; filter: saturate(1.2) drop-shadow(0 0 4px rgba(240,190,80,.8)); }
+@keyframes grit-bounce {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -56%) scale(1.12); }
+}
