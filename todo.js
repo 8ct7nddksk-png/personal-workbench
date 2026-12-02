@@ -211,6 +211,7 @@ function renderTodo() {
   const ylHTML = ylBlock("read", "📖 读书清单") + ylBlock("wish", "🌟 愿望清单");
 
   page.innerHTML =
+    secCard("todo-farm", "小鸡农场", "", '<div class="farm-area" id="farmArea"></div>') +
     secCard("todo-tl", (isToday ? "今日时间轴" : "时间轴"), dateNav,
       '<div class="muted small" style="margin:-4px 0 8px">' + doneCount + " 项已完成 · " + todays.length + " 项进行中" + (memInsts.length ? " · " + memInsts.length + " 条待复习" : "") + (isToday ? "" : " · 查看历史日期，新增任务将记入当天") + "</div>" +
       '<div class="timeline">' + tl + "</div>") +
@@ -222,6 +223,7 @@ function renderTodo() {
     secCard("todo-yl", "年度清单", "", ylHTML);
 
   if (typeof renderMemoryList === "function") renderMemoryList();
+  if (typeof mountFarm === "function") mountFarm();
   if (focusTotal > 0) {
     drawChart("todoPie", donut(fmtHM(focusTotal) + "\n今日专注", focusEntries.map(e => e.label), focusEntries.map(e => e.v)));
   }
@@ -390,6 +392,7 @@ function toggleTask(id, d) {
   }
   if (justDone) {
     farmFeed();
+    if (d === todayStr() && typeof farmEarn === "function") farmEarn(); // 今日任务完成 → 发玉米碴
     DB.rewards.forEach(r => { if (r.auto === "task" && !r.redeemed && r.count < r.target) r.count++; });
   }
   save(); renderTodo();
@@ -583,7 +586,9 @@ function subStep(id, delta) {
   const m = parentOf(id); if (!m) return;
   const s = m.sub.find(x => x.id === id); if (!s) return;
   s.cnt = Math.max(0, Math.min(s.need || 1, (s.cnt || 0) + delta));
+  const wasDone = !!s.done;
   s.done = subProgress(s) >= 100;
+  if (!wasDone && s.done && typeof farmEarn === "function") farmEarn(); // 子任务完成 → 发玉米碴
   save(); renderTodo();
 }
 function deleteSubTask(id) {
