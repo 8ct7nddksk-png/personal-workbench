@@ -375,3 +375,7 @@ header.top .settings-btn { align-self: center; font-size: 1.15rem; }
 @keyframes grit-eat {
   to { transform: translate(-50%, -34%) scale(0) rotate(40deg); opacity: 0; }
 }
+
+/* 全身小动物 + 睡着状态 */
+.farm-chick { font-size: 34px; }
+.farm-chick.asleep { filter: grayscale(.6) opacity(.75); }
