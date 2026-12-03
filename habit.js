@@ -2,6 +2,9 @@
 "use strict";
 
 let habitSeg = "week";
+let habitDate = null; // 自选打卡日期（默认今天），支持任意日期补打/查看
+function habitCurDate() { return habitDate || todayStr(); }
+function setHabitDate(v) { habitDate = v || todayStr(); renderHabit(); }
 
 function habitStreak(h) {
   let n = 0, d = todayStr();
@@ -16,16 +19,21 @@ function habitCheckedInRange(h, keys) {
 function renderHabit() {
   const page = $("page-habit");
   const t = todayStr();
+  const d = habitCurDate();
+  const backfill = d !== t;
   page.innerHTML =
     '<button class="btn solid block" style="margin:2px 0 13px" onclick="editHabit()">＋ 添加习惯</button>' +
+    '<div class="card"><h3>打卡日期' + (backfill ? '<span class="more">补录模式</span>' : '<span class="more">今天</span>') + "</h3>" +
+      '<input type="date" value="' + d + '" onchange="setHabitDate(this.value)">' +
+      '<div class="muted small" style="margin-top:8px;line-height:1.6">选择任意日期后，点击下方习惯的 ✓ 即打卡到所选日期；点击各习惯卡片里「近 14 天」的圆点，可快速切换到该日期查看或补打。</div></div>' +
     (DB.habits.length ? DB.habits.map(h => {
-      const checked = !!h.checks[t];
+      const checked = !!h.checks[d];
       const streak = habitStreak(h);
       const month = t.slice(0, 7);
-      const monthCount = Object.keys(h.checks).filter(d => d.slice(0, 7) === month).length;
+      const monthCount = Object.keys(h.checks).filter(x => x.slice(0, 7) === month).length;
       return '<div class="card"><div class="habit-row">' +
         '<span style="font-size:1.3rem">' + esc(h.icon || "✦") + "</span>" +
-        '<div style="flex:1"><div style="font-weight:600">' + esc(h.name) + "</div>" +
+        '<div style="flex:1"><div style="font-weight:600">' + esc(h.name) + (backfill ? ' <span class="chip a">补录 ' + d + "</span>" : "") + "</div>" +
         '<div class="muted small">本月已打卡 ' + monthCount + " 次</div></div>" +
         '<span class="streak">连续 ' + streak + " 天</span>" +
         '<button class="check ' + (checked ? "on" : "") + '" style="width:28px;height:28px;font-size:.9rem" onclick="toggleHabit(\'' + h.id + '\')">' + (checked ? "✓" : "") + "</button>" +
@@ -34,10 +42,10 @@ function renderHabit() {
         '<button class="btn sm ghost" onclick="editHabit(\'' + h.id + '\')">编辑</button>' +
         '<button class="btn sm warn" onclick="deleteHabit(\'' + h.id + '\')">删除</button>' +
       "</div>" +
-      '<div style="margin-top:12px"><div class="muted small" style="margin-bottom:6px">近 14 天</div>' +
+      '<div style="margin-top:12px"><div class="muted small" style="margin-bottom:6px">近 14 天（点圆点切换日期）</div>' +
         '<div class="dot-grid">' + Array.from({ length: 14 }, (_, i) => {
-          const d = todayStr(-(13 - i));
-          return '<i class="' + (h.checks[d] ? "on" : "") + '" title="' + d + '"></i>';
+          const x = todayStr(-(13 - i));
+          return '<i class="' + (h.checks[x] ? "on" : "") + (x === d ? " cur" : "") + '" title="' + x + '" onclick="setHabitDate(\'' + x + '\')"></i>';
         }).join("") + "</div></div>" +
       "</div>";
     }).join("") : '<div class="card"><div class="empty-tip">还没有习惯，点击上方按钮创建第一个打卡习惯</div></div>') +
@@ -71,13 +79,17 @@ function renderHabit() {
   if (DB.habits.length && $("habitChart")) {
     const r = segRange(habitSeg);
     const colors = ["#7fb69e", "#a9c4e8", "#e8c58f", "#e3a7a0", "#b9a8dd", "#8fd0c7", "#f0b8c9"];
+    /* 按打卡所选日期归类：日键直接查，月键按月统计次数 */
+    const cnt = (h, k) => k.length === 7
+      ? Object.keys(h.checks).filter(x => x.slice(0, 7) === k).length
+      : (h.checks[k] ? 1 : 0);
     drawChart("habitChart", {
       type: "bar",
       data: {
         labels: r.labels,
         datasets: DB.habits.map((h, i) => ({
           label: h.name,
-          data: r.keys.map(k => h.checks[k] ? 1 : 0),
+          data: r.keys.map(k => cnt(h, k)),
           backgroundColor: colors[i % colors.length],
           borderRadius: 4, barPercentage: .7, categoryPercentage: .7
         }))
@@ -85,7 +97,7 @@ function renderHabit() {
       options: {
         responsive: true,
         plugins: { legend: { position: "top", labels: { boxWidth: 10 } },
-          tooltip: { callbacks: { label: ctx => " " + ctx.dataset.label + "：" + (ctx.parsed.y ? "已打卡" : "未打卡") } } },
+          tooltip: { callbacks: { label: ctx => " " + ctx.dataset.label + "：" + ctx.parsed.y + " 次" } } },
         scales: { x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 10, maxRotation: 0 } },
                   y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: "#eef2f0" } } }
       }
@@ -95,9 +107,10 @@ function renderHabit() {
 
 function toggleHabit(id) {
   const h = DB.habits.find(x => x.id === id); if (!h) return;
-  const t = todayStr();
-  if (h.checks[t]) delete h.checks[t]; else h.checks[t] = true;
-  save(); renderHabit(); toast(h.checks[t] ? "打卡成功" : "已取消打卡");
+  const d = habitCurDate();
+  if (h.checks[d]) delete h.checks[d]; else h.checks[d] = true;
+  save(); renderHabit();
+  toast(h.checks[d] ? (d === todayStr() ? "打卡成功" : "已补打卡 " + d) : "已取消 " + d + " 的打卡");
 }
 
 function editHabit(id) {
