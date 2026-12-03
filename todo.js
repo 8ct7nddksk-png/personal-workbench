@@ -62,7 +62,8 @@ function rolloverTasks() {
       if (!future.length && !allDaysDone(t)) {
         delete t.dates; t.date = today; t.done = false; t.progress = 0;
         delete t.days; changed = true;
-      } else if (future.length !== t.dates.length) { t.dates = future; changed = true; }
+      } else if (future.length !== t.dates.length && !allDaysDone(t)) { t.dates = future; changed = true; }
+      // 已全部完成的任务：保留全部原定日期，条目留在对应历史时间轴上不消失
     } else if (rangeEnd(t) < today && !t.finished && !allDaysDone(t)) {
       // 范围已全部过去且未完成 → 顺延到今天重新开始
       t.date = today; t.done = false; t.progress = 0;
@@ -182,8 +183,8 @@ function renderTodo() {
       }).join("")
     : '<div class="empty-tip">设置一个心愿奖励，攒够次数就兑换</div>';
 
-  /* --- 专注时长统计（只展示当日） --- */
-  const dayOf = x => ((x.focusLog || {})[today]) || 0;
+  /* --- 专注时长统计（跟随时间轴当前查看日期 cur） --- */
+  const dayOf = x => ((x.focusLog || {})[cur]) || 0;
   const focusEntries = [];
   DB.tasks.forEach(t => { const v = dayOf(t); if (v > 0) focusEntries.push({ label: t.title, v }); });
   DB.mtasks.forEach(m => {
@@ -194,7 +195,7 @@ function renderTodo() {
   const statsHTML = focusTotal > 0
     ? '<div class="chart-wrap"><canvas id="todoPie" height="200"></canvas></div>' +
       legendHTML(focusEntries.map(e => e.label), focusEntries.map(e => e.v), fmtHM)
-    : '<div class="empty-tip">今天还没有专注记录，点任务上的 ▶ 开始计时</div>';
+    : '<div class="empty-tip">' + (isToday ? "今天" : cur) + ' 还没有专注记录，点任务上的 ▶ 开始计时</div>';
 
   /* --- 年度清单（读书 / 愿望，可折叠） --- */
   const ylBlock = (kind, name) => {
@@ -218,12 +219,12 @@ function renderTodo() {
     secCard("todo-mt", "主任务与子任务", '<button class="tlink" onclick="editMainTask()">＋ 主任务</button>', mtHTML) +
     secCard("todo-cd", "未来倒计时", '<button class="tlink" onclick="editCountdown()">＋ 添加</button>', cdHTML) +
     secCard("todo-rw", "奖励清单", '<button class="tlink" onclick="editReward()">＋ 规则</button>', rwHTML) +
-    secCard("todo-focus", "专注时长统计 · 当日", (focusTotal > 0 ? '<span class="more" style="margin-right:4px">今日 ' + fmtHM(focusTotal) + "</span>" : ""), statsHTML) +
+    secCard("todo-focus", "专注时长统计 · " + (isToday ? "当日" : cur), (focusTotal > 0 ? '<span class="more" style="margin-right:4px">' + (isToday ? "今日" : cur.slice(5)) + " " + fmtHM(focusTotal) + "</span>" : ""), statsHTML) +
     secCard("todo-yl", "年度清单", "", ylHTML);
 
   if (typeof renderMemoryList === "function") renderMemoryList();
   if (focusTotal > 0) {
-    drawChart("todoPie", donut(fmtHM(focusTotal) + "\n今日专注", focusEntries.map(e => e.label), focusEntries.map(e => e.v)));
+    drawChart("todoPie", donut(fmtHM(focusTotal) + "\n" + (isToday ? "今日专注" : cur.slice(5) + " 专注"), focusEntries.map(e => e.label), focusEntries.map(e => e.v)));
   }
 }
 
@@ -245,7 +246,7 @@ function timelineTaskHTML(t, d) {
     '<button class="icon-btn" title="专注统计" onclick="taskStats(\'' + t.id + '\')">◔</button>' +
     '<button class="icon-btn" title="编辑" onclick="editTask(\'' + t.id + '\')">✎</button>' +
     '<button class="icon-btn" title="删除" onclick="deleteTask(\'' + t.id + '\')">✕</button>';
-  const todayFocus = (t.focusLog && t.focusLog[todayStr()]) || 0;
+  const dayFocus = (t.focusLog && t.focusLog[d]) || 0;
   return '<div class="task-card ' + (done ? "done" : "") + '" id="tc-' + t.id + '">' +
     '<div class="row between">' +
       '<div class="row" style="flex:1;min-width:0">' +
@@ -259,7 +260,7 @@ function timelineTaskHTML(t, d) {
       '<span class="muted" style="font-size:.72rem">' + esc(t.time || "") + "</span>" +
       '<span class="timer-face" style="font-size:.8rem" id="tf-' + t.id + '">' + timerFace(t) + "</span>" +
     "</div>" +
-    '<div class="muted" style="font-size:.72rem;margin-top:4px">今日专注 ' + fmtHM(todayFocus) + " · 累计 " + fmtHM(t.focusSec || 0) + "</div>" +
+    '<div class="muted" style="font-size:.72rem;margin-top:4px">' + (d === todayStr() ? "今日专注 " : d.slice(5) + " 专注 ") + fmtHM(dayFocus) + " · 累计 " + fmtHM(t.focusSec || 0) + "</div>" +
   "</div>";
 }
 
