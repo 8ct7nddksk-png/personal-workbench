@@ -209,8 +209,10 @@ nav.bottom .ico { font-size: 1.15rem; line-height: 1; }
 .habit-row { display: flex; align-items: center; gap: 12px; }
 .streak { font-size: .72rem; color: #a07435; background: var(--amber-soft); padding: 3px 9px; border-radius: 99px; font-weight: 600; }
 .dot-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
-.dot-grid i { aspect-ratio: 1; border-radius: 8px; background: #eef2f0; }
+.dot-grid i { aspect-ratio: 1; border-radius: 8px; background: #eef2f0; cursor: pointer; transition: transform .12s ease; }
 .dot-grid i.on { background: var(--primary); }
+.dot-grid i.cur { box-shadow: 0 0 0 2px var(--ink); }
+.dot-grid i:active { transform: scale(.88); }
 
 /* ===== 弹窗 ===== */
 #modalMask {
