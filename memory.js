@@ -1,8 +1,37 @@
 /* ============ 艾宾浩斯复习表 ============
  * 录入记忆任务（内容 + 记忆日期）→ 按遗忘曲线自动排定复习轮次
  * 复习任务自动汇入对应日期时间轴；到期未完成保留在原日期（不自动顺延）；支持手动调整
+ * 专注：整张复习表共用一个总专注时长（可手动修改），计时自动汇总并按天计入当日专注统计
  */
 "use strict";
+
+/* ---------- 复习表全局专注：总时长 + 按天记录 ---------- */
+function memFocusState() {
+  if (!DB.memFocus) {
+    // 一次性迁移：汇总旧版各记忆任务上的零散专注
+    let sec = 0; const log = {};
+    (DB.memory || []).forEach(m => {
+      sec += m.focusSec || 0;
+      Object.keys(m.focusLog || {}).forEach(d => { log[d] = (log[d] || 0) + m.focusLog[d]; });
+    });
+    DB.memFocus = { sec: sec, log: log };
+    if (typeof save === "function") save();
+  }
+  return DB.memFocus;
+}
+/* 计时产生的专注统一汇总到这里（sec 可为正/负） */
+function memAddFocus(sec, d) {
+  const mf = memFocusState();
+  mf.sec = Math.max(0, mf.sec + sec);
+  if (d) mf.log[d] = Math.max(0, (mf.log[d] || 0) + sec);
+}
+function memAdjustFocus(sec) { memAddFocus(sec, todayStr()); save(); renderTodo(); }
+function memSetFocus() {
+  const min = parseFloat($("memSetMin").value);
+  if (isNaN(min) || min < 0) { toast("请输入有效分钟数"); return; }
+  memFocusState().sec = Math.round(min * 60);
+  save(); renderTodo(); toast("已设定累计专注时长");
+}
 
 function memDefaultIntervals() { return [1, 2, 4, 7, 15]; }
 function memCfg() {
@@ -41,14 +70,28 @@ function renderMemoryList() {
   const wrap = $("memList"); if (!wrap) return;
   const today = todayStr();
   const list = DB.memory || [];
-  if (!list.length) { wrap.innerHTML = '<div class="empty-tip">添加需要记忆的知识点，系统按艾宾浩斯遗忘曲线自动排定复习</div>'; return; }
-  wrap.innerHTML = list.map(m => {
+  const mf = memFocusState();
+  /* 总专注条：整张复习表共用一个累计专注，支持手动修改 */
+  const focusBar =
+    '<div style="background:#f7faf8;border-radius:12px;padding:9px 11px;margin-bottom:10px">' +
+      '<div class="row between" style="align-items:center">' +
+        '<span style="font-size:.74rem;color:var(--ink-2)">复习累计专注<br><b style="font-size:1rem;color:var(--ink)">' + fmtHM(mf.sec) + '</b></span>' +
+        '<span class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
+          '<button class="btn sm" onclick="memAdjustFocus(1500)">＋25分</button>' +
+          '<button class="btn sm" onclick="memAdjustFocus(300)">＋5分</button>' +
+          '<button class="btn sm warn" onclick="memAdjustFocus(-300)">−5分</button>' +
+          '<span class="row" style="gap:4px"><input id="memSetMin" type="number" min="0" placeholder="分钟" style="width:62px;padding:5px 8px;font-size:.78rem"><button class="btn sm blue" onclick="memSetFocus()">设定</button></span>' +
+        "</span>" +
+      "</div>" +
+      '<div class="muted" style="font-size:.66rem;margin-top:5px">复习计时自动累计到这里，并按天计入「专注时长统计」</div>' +
+    "</div>";
+  if (!list.length) { wrap.innerHTML = focusBar + '<div class="empty-tip">添加需要记忆的知识点，系统按艾宾浩斯遗忘曲线自动排定复习</div>'; return; }
+  wrap.innerHTML = focusBar + list.map(m => {
     const rounds = m.rounds || [];
     const total = rounds.length;
     const doneCnt = rounds.filter(r => r.done).length;
     const pct = total ? Math.round(doneCnt / total * 100) : 0;
     const next = memNextRound(m);
-    const dayF = (m.focusLog && m.focusLog[today]) || 0;
     const chips =
       '<span class="chip p">🧠 记忆 ' + m.date.slice(5) + "</span>" +
       '<span class="chip a">共 ' + total + " 轮</span>" +
@@ -68,20 +111,18 @@ function renderMemoryList() {
           '<span class="check ' + (m.finished ? "on" : "") + '" onclick="toggleMemRound(\'' + m.id + '\',-1)">' + (m.finished ? "✓" : "") + "</span>" +
           '<div style="flex:1;min-width:0"><div class="t-title">' + esc(m.title) + "</div></div>" +
         "</div>" +
-        '<span class="row" style="gap:0;flex-shrink:0">' + timerIcons(m.id) +
-          '<button class="icon-btn" title="专注统计" onclick="taskStats(\'' + m.id + '\')">◔</button>' +
+        '<span class="row" style="gap:0;flex-shrink:0">' +
           '<button class="icon-btn" title="编辑" onclick="editMemory(\'' + m.id + '\')">✎</button>' +
           '<button class="icon-btn" title="删除" onclick="deleteMemory(\'' + m.id + '\')">✕</button>' +
         "</span>" +
       "</div>" +
       '<div class="t-meta">' + chips + "</div>" +
       '<div class="row between" style="margin-top:6px">' +
-        '<span class="muted" style="font-size:.72rem">间隔 ' + (rounds.map(r => r.off).join("/") || "-") + " 天 · 今日专注 " + fmtHM(dayF) + "</span>" +
+        '<span class="muted" style="font-size:.72rem">间隔 ' + (rounds.map(r => r.off).join("/") || "-") + " 天</span>" +
         "<b style=\"font-size:.78rem\">" + pct + "%</b>" +
       "</div>" +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="mem-rounds">' + dots + "</div>" +
-      '<div class="muted" style="font-size:.72rem;margin-top:6px">累计专注 ' + fmtHM(m.focusSec || 0) + "（已计入当日专注统计）</div>" +
     "</div>";
   }).join("");
 }
@@ -202,7 +243,7 @@ function editMemory(id) {
           m.finished = m.rounds.length > 0 && m.rounds.every(r => r.done);
         } else {
           DB.memory.push({ id: uid(), title: title, date: date, time: time,
-            rounds: memDraft.map(r => Object.assign({}, r)), finished: false, focusSec: 0, createdAt: Date.now() });
+            rounds: memDraft.map(r => Object.assign({}, r)), finished: false, createdAt: Date.now() });
         }
         save(); closeModal(); renderTodo(); toast("已保存，复习计划已更新");
       });
