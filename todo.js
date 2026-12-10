@@ -35,6 +35,8 @@ function findTask(id) {
     const s = (m.sub || []).find(x => x.id === id);
     if (s) return s;
   }
+  const mem = (DB.memory || []).find(x => x.id === id);
+  if (mem) return mem;
   return null;
 }
 function parentOf(id) { return DB.mtasks.find(m => (m.sub || []).some(s => s.id === id)) || null; }
@@ -191,6 +193,8 @@ function renderTodo() {
     const v = dayOf(m) + (m.sub || []).reduce((a, s) => a + dayOf(s), 0);
     if (v > 0) focusEntries.push({ label: m.title, v });
   });
+  /* 复习表的专注也计入当日专注统计 */
+  (DB.memory || []).forEach(m => { const v = dayOf(m); if (v > 0) focusEntries.push({ label: "复习：" + m.title, v }); });
   const focusTotal = focusEntries.reduce((a, e) => a + e.v, 0);
   const statsHTML = focusTotal > 0
     ? '<div class="chart-wrap"><canvas id="todoPie" height="200"></canvas></div>' +
