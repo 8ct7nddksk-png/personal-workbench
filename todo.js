@@ -193,8 +193,10 @@ function renderTodo() {
     const v = dayOf(m) + (m.sub || []).reduce((a, s) => a + dayOf(s), 0);
     if (v > 0) focusEntries.push({ label: m.title, v });
   });
-  /* 复习表的专注也计入当日专注统计 */
-  (DB.memory || []).forEach(m => { const v = dayOf(m); if (v > 0) focusEntries.push({ label: "复习：" + m.title, v }); });
+  /* 复习表专注：整张表共用一个总专注，按所选日期计入 */
+  if (typeof memFocusState === "function") memFocusState(); // 首次渲染前先完成迁移
+  const memV = ((DB.memFocus || {}).log || {})[cur] || 0;
+  if (memV > 0) focusEntries.push({ label: "艾宾浩斯复习", v: memV });
   const focusTotal = focusEntries.reduce((a, e) => a + e.v, 0);
   const statsHTML = focusTotal > 0
     ? '<div class="chart-wrap"><canvas id="todoPie" height="200"></canvas></div>' +
@@ -349,10 +351,14 @@ function stopTimer(silent) {
     const t = findTask(TIMER.id);
     if (t) {
       const sec = Math.floor((Date.now() - TIMER.startTs) / 1000);
-      t.focusSec = (t.focusSec || 0) + sec; // 累计专注
-      const d = todayStr();
-      t.focusLog = t.focusLog || {};
-      t.focusLog[d] = (t.focusLog[d] || 0) + sec; // 当日专注
+      if ((DB.memory || []).indexOf(t) >= 0) {
+        memAddFocus(sec, todayStr()); // 复习计时统一汇总到复习表总专注
+      } else {
+        t.focusSec = (t.focusSec || 0) + sec; // 累计专注
+        const d = todayStr();
+        t.focusLog = t.focusLog || {};
+        t.focusLog[d] = (t.focusLog[d] || 0) + sec; // 当日专注
+      }
       save();
     }
   }
@@ -677,6 +683,7 @@ function ylDel(kind, id) {
 /* ---------- 专注统计（◔）：累计 + 饼图 + 手动修改 ---------- */
 function adjustFocus(id, sec) {
   const t = findTask(id); if (!t) return;
+  if ((DB.memory || []).indexOf(t) >= 0) { memAddFocus(sec, todayStr()); save(); return; }
   t.focusSec = Math.max(0, (t.focusSec || 0) + sec);
   const d = todayStr();
   t.focusLog = t.focusLog || {};
