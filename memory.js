@@ -1,6 +1,6 @@
 /* ============ 艾宾浩斯复习表 ============
  * 录入记忆任务（内容 + 记忆日期）→ 按遗忘曲线自动排定复习轮次
- * 复习任务自动汇入当日时间轴；到期未完成自动顺延；支持手动调整
+ * 复习任务自动汇入对应日期时间轴；到期未完成保留在原日期（不自动顺延）；支持手动调整
  */
 "use strict";
 
@@ -15,26 +15,23 @@ function memRoundsFor(dateStr, intervals) {
 }
 function findMem(id) { return (DB.memory || []).find(m => m.id === id); }
 
-/* ---------- 时间轴实例：未完成的复习轮（今天 = 到期+逾期全部显示，即自动顺延） ---------- */
+/* ---------- 时间轴实例：复习轮只出现在其计划日期（当天过期不顺延） ---------- */
 function memInstancesFor(cur, isToday) {
   const out = [];
   (DB.memory || []).forEach(m => {
     if (m.finished) return;
     (m.rounds || []).forEach((r, i) => {
       if (r.done) return;
-      if ((isToday && r.date <= cur) || r.date === cur) {
-        out.push({ m: m, r: r, i: i, overdue: r.date < cur });
-      }
+      if (r.date === cur) out.push({ m: m, r: r, i: i, overdue: false });
     });
   });
   return out.sort((a, b) => (a.m.time || "20:00").localeCompare(b.m.time || "20:00"));
 }
 
-/* ---------- 下一次复习日期 ---------- */
+/* ---------- 下一次复习日期（不再强制顺延到今天） ---------- */
 function memNextRound(m) {
-  const today = todayStr();
   for (const r of (m.rounds || [])) {
-    if (!r.done) return r.date < today ? today : r.date; // 逾期顺延到今天
+    if (!r.done) return r.date;
   }
   return null;
 }
@@ -51,19 +48,19 @@ function renderMemoryList() {
     const doneCnt = rounds.filter(r => r.done).length;
     const pct = total ? Math.round(doneCnt / total * 100) : 0;
     const next = memNextRound(m);
+    const dayF = (m.focusLog && m.focusLog[today]) || 0;
     const chips =
       '<span class="chip p">🧠 记忆 ' + m.date.slice(5) + "</span>" +
       '<span class="chip a">共 ' + total + " 轮</span>" +
       '<span class="chip ' + (total && doneCnt >= total ? "p" : "b") + '">已完成 ' + doneCnt + " 轮</span>" +
-      (next && !m.finished ? '<span class="chip ' + (next === today ? "r" : "b") + '">下次复习 ' + next.slice(5) + (next === today ? "（今天）" : "") + "</span>" : "") +
+      (next && !m.finished ? '<span class="chip ' + (next <= today ? "r" : "b") + '">下次复习 ' + next.slice(5) + (next === today ? "（今天）" : next < today ? "（已逾期）" : "") + "</span>" : "") +
       (m.finished ? '<span class="chip p">全部完成 🎉</span>' : "");
     const dots = rounds.map((r, i) => {
       let cls = "", mark = "", click = "";
       if (r.done) { cls = "done"; mark = "<em>✓</em>"; }
-      else if (r.date <= today) { cls = "due"; click = ' onclick="toggleMemRound(\'' + m.id + '\',' + i + ')"'; }
-      const delay = !r.done && r.date < today ? '<u style="text-decoration:none;font-size:.6rem;display:block">顺延</u>' : "";
-      return '<span class="mem-round ' + cls + '"' + click + ' title="第 ' + r.n + ' 轮 · ' + r.date + (r.done ? " · 已复习" : cls === "due" ? " · 到期可点划" : " · 未到期") + '">' +
-        "<b>" + r.n + "</b><i>" + r.date.slice(5) + "</i>" + delay + mark + "</span>";
+      else if (r.date <= today) { cls = r.date < today ? "over" : "due"; click = ' onclick="toggleMemRound(\'' + m.id + '\',' + i + ')"'; }
+      return '<span class="mem-round ' + cls + '"' + click + ' title="第 ' + r.n + ' 轮 · ' + r.date + (r.done ? " · 已复习" : cls === "due" ? " · 今天到期可点划" : cls === "over" ? " · 已逾期未完成" : " · 未到期") + '">' +
+        "<b>" + r.n + "</b><i>" + r.date.slice(5) + "</i>" + mark + "</span>";
     }).join("");
     return '<div class="task-card ' + (m.finished ? "done" : "") + '" style="margin-bottom:10px">' +
       '<div class="row between">' +
@@ -71,18 +68,20 @@ function renderMemoryList() {
           '<span class="check ' + (m.finished ? "on" : "") + '" onclick="toggleMemRound(\'' + m.id + '\',-1)">' + (m.finished ? "✓" : "") + "</span>" +
           '<div style="flex:1;min-width:0"><div class="t-title">' + esc(m.title) + "</div></div>" +
         "</div>" +
-        '<span class="row" style="gap:0;flex-shrink:0">' +
+        '<span class="row" style="gap:0;flex-shrink:0">' + timerIcons(m.id) +
+          '<button class="icon-btn" title="专注统计" onclick="taskStats(\'' + m.id + '\')">◔</button>' +
           '<button class="icon-btn" title="编辑" onclick="editMemory(\'' + m.id + '\')">✎</button>' +
           '<button class="icon-btn" title="删除" onclick="deleteMemory(\'' + m.id + '\')">✕</button>' +
         "</span>" +
       "</div>" +
       '<div class="t-meta">' + chips + "</div>" +
       '<div class="row between" style="margin-top:6px">' +
-        '<span class="muted" style="font-size:.72rem">间隔 ' + (rounds.map(r => r.off).join("/") || "-") + " 天</span>" +
+        '<span class="muted" style="font-size:.72rem">间隔 ' + (rounds.map(r => r.off).join("/") || "-") + " 天 · 今日专注 " + fmtHM(dayF) + "</span>" +
         "<b style=\"font-size:.78rem\">" + pct + "%</b>" +
       "</div>" +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="mem-rounds">' + dots + "</div>" +
+      '<div class="muted" style="font-size:.72rem;margin-top:6px">累计专注 ' + fmtHM(m.focusSec || 0) + "（已计入当日专注统计）</div>" +
     "</div>";
   }).join("");
 }
@@ -96,14 +95,13 @@ function memTimelineHTML(inst, cur) {
         '<span class="check" onclick="toggleMemRound(\'' + m.id + '\',' + inst.i + ')"></span>' +
         '<div style="flex:1;min-width:0"><div class="t-title">复习：' + esc(m.title) + " · 第 " + r.n + " 次复习</div></div>" +
       "</div>" +
-      '<span class="row" style="gap:0;flex-shrink:0">' +
+      '<span class="row" style="gap:0;flex-shrink:0">' + timerIcons(m.id) +
         '<button class="icon-btn" title="编辑记忆任务" onclick="editMemory(\'' + m.id + '\')">✎</button>' +
       "</span>" +
     "</div>" +
     '<div class="t-meta"><span class="chip p">艾宾浩斯</span>' +
       '<span class="chip b">第 ' + r.n + "/" + (m.rounds || []).length + " 轮</span>" +
       '<span class="chip a">计划 ' + r.date.slice(5) + "</span>" +
-      (inst.overdue ? '<span class="chip r">已顺延至今日</span>' : "") +
     "</div>" +
     '<div class="row between" style="margin-top:5px">' +
       '<span class="muted" style="font-size:.72rem">' + esc(m.time || "20:00") + "</span>" +
@@ -131,7 +129,6 @@ function toggleMemRound(id, idx) {
     if (m.finished) toast("记忆任务全部复习完成 🎉");
   }
   if (justDone) {
-    farmFeed();
     DB.rewards.forEach(rw => { if (rw.auto === "task" && !rw.redeemed && rw.count < rw.target) rw.count++; });
   }
   save(); renderTodo();
@@ -205,7 +202,7 @@ function editMemory(id) {
           m.finished = m.rounds.length > 0 && m.rounds.every(r => r.done);
         } else {
           DB.memory.push({ id: uid(), title: title, date: date, time: time,
-            rounds: memDraft.map(r => Object.assign({}, r)), finished: false, createdAt: Date.now() });
+            rounds: memDraft.map(r => Object.assign({}, r)), finished: false, focusSec: 0, createdAt: Date.now() });
         }
         save(); closeModal(); renderTodo(); toast("已保存，复习计划已更新");
       });
